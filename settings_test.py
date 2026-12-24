@@ -53,6 +53,13 @@ class TestSettings(unittest.TestCase):
             )
             self.assertEqual(self.archive_folder, user_settings.archive_folder)
             self.assertEqual(self.backup_folder, user_settings.backup_folder)
+            self.assertEqual(
+                self.user_data_folder / "podcast.sqlite", user_settings.podcast_database
+            )
+            self.assertEqual(
+                self.user_data_folder / "podcast.db",
+                user_settings.legacy_podcast_database,
+            )
             self.assertEqual(1, user_settings.num_oldest_episodes_to_add)
             self.assertEqual(
                 datetime.timedelta(hours=10), user_settings.time_of_podcasts_to_add

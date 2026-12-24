@@ -4,6 +4,7 @@ import pathlib
 import tempfile
 import unittest
 
+from sqlalchemy import inspect
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -24,6 +25,22 @@ class TestModels(unittest.TestCase):
         # This is required on Windows to allow file deletion
         self.engine.dispose()
         self._temp_dir.cleanup()
+
+    def test_upgrade_db_matches_models(self) -> None:
+        """Test that the migrations and the models describe the same tables."""
+        engine = models.get_engine(self.db_path.with_name("upgraded.sqlite"))
+        try:
+            models.upgrade_db(engine)
+            # Upgrading an up to date database should do nothing.
+            models.upgrade_db(engine)
+
+            for table in models.Base.metadata.tables:
+                self.assertEqual(
+                    {x["name"] for x in inspect(self.engine).get_columns(table)},
+                    {x["name"] for x in inspect(engine).get_columns(table)},
+                )
+        finally:
+            engine.dispose()
 
     def test_create_show(self) -> None:
         with Session(self.engine) as session:

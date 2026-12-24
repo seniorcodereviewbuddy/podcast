@@ -140,6 +140,11 @@ class Settings(object):
 
     @property
     def podcast_database(self) -> pathlib.Path:
+        return pathlib.Path(self._USER_DATA_FOLDER, "podcast.sqlite")
+
+    @property
+    def legacy_podcast_database(self) -> pathlib.Path:
+        """The old text database, only read to import it into podcast_database."""
         return pathlib.Path(self._USER_DATA_FOLDER, "podcast.db")
 
     @property

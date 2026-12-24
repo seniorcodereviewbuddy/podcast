@@ -3,7 +3,10 @@ import pathlib
 import random
 import typing
 
+from sqlalchemy.orm import Session
+
 import full_podcast_episode
+import models
 import podcast_show
 import time_helper
 import user_input
@@ -49,57 +52,124 @@ class PodcastDatabase(object):
     def load(
         self,
         path: pathlib.Path,
+        legacy_text_path: typing.Optional[pathlib.Path] = None,
         user_input_function: typing.Callable[[str], str] = input,
     ) -> int:
-        if not path.is_file():
-            self._log("%s isn't a file, not loading a database" % (path))
-            return 0
+        """Load all the shows from the SQLite database at |path|.
 
+        If no shows were ever saved to that database and |legacy_text_path| exists, the
+        shows are imported from that text database instead. The text database is never
+        modified, and the imported shows aren't written to |path| until save is called.
+        """
+        if path.is_file():
+            engine = models.get_engine(path)
+            try:
+                models.upgrade_db(engine)
+                with Session(engine) as session:
+                    saved_shows = [
+                        x.folder_name
+                        for x in session.query(models.ShowModel).order_by(
+                            models.ShowModel.folder_name
+                        )
+                    ]
+                    # Having no shows left isn't a reason to go back to the old data.
+                    if saved_shows or models.have_shows_been_saved(session):
+                        self._log(
+                            "Loading %d podcasts from %s" % (len(saved_shows), path)
+                        )
+                        return self._load_shows(
+                            session, saved_shows, user_input_function
+                        )
+            finally:
+                engine.dispose()
+
+        if legacy_text_path is not None and legacy_text_path.is_file():
+            print("Importing podcasts from text database %s" % (legacy_text_path))
+            return self._load_legacy_text(legacy_text_path, user_input_function)
+
+        self._log("No podcasts found in %s, not loading a database" % (path))
+        return 0
+
+    def _find_show(self, folder_name: str) -> typing.Optional[podcast_show.PodcastShow]:
+        for show in self.podcast_shows:
+            if show.podcast_folder.name == folder_name:
+                return show
+        return None
+
+    def _confirm_removal(
+        self, folder_name: str, user_input_function: typing.Callable[[str], str]
+    ) -> None:
+        remove_keyword = "REMOVE"
+        response = user_input_function(
+            "No match found for %s. Please type %s if you want to remove this podcast:\n"
+            % (folder_name, remove_keyword)
+        )
+        if response != remove_keyword:
+            raise DatabaseLoadingError("Failed to load %s." % (folder_name))
+
+    def _load_shows(
+        self,
+        session: Session,
+        saved_shows: typing.List[str],
+        user_input_function: typing.Callable[[str], str],
+    ) -> int:
+        loaded = 0
+        for folder_name in saved_shows:
+            show = self._find_show(folder_name)
+            if show:
+                show.load_from_db(session)
+                loaded += 1
+            else:
+                # Removed shows aren't loaded, so the next save drops them.
+                self._confirm_removal(folder_name, user_input_function)
+        return loaded
+
+    # TODO: Remove this, and the text load and save methods in PodcastShow and
+    # PodcastEpisode, once the text database has been imported.
+    def _load_legacy_text(
+        self, path: pathlib.Path, user_input_function: typing.Callable[[str], str]
+    ) -> int:
         loaded = 0
         with open(path, "r", encoding="utf-8") as f:
             num_podcasts = int(f.readline())
             self._log("Loading %d podcasts from %s" % (num_podcasts, path))
-            for p in range(num_podcasts):
-                podcast_folder = f.readline().strip()
-                match_found = False
-                for possible_podcast in self.podcast_shows:
-                    if possible_podcast.podcast_folder.name == podcast_folder:
-                        possible_podcast.load(f)
-                        loaded += 1
-                        match_found = True
-                        break
-
-                if not match_found:
-                    remove_keyword = "REMOVE"
-                    no_match_found_message = (
-                        "No match found for %s. Please type %s if you want to remove this podcast:\n"
-                        % (podcast_folder, remove_keyword)
-                    )
-                    no_match_found_user_response = user_input_function(
-                        no_match_found_message
-                    )
-                    if no_match_found_user_response == remove_keyword:
-                        # Since this removed podcast is still in the database file, we load it to parse it from the file, but
-                        # then don't save this data anywhere since we no longer want it.
-                        # Not that PodcastShow requires absolute paths, so we create an absolute path to this podcast, which won't exist.
-                        full_path = pathlib.Path(podcast_folder).absolute()
-                        podcast_show.PodcastShow(
-                            full_path, podcast_show.PRIORITY_SKIP
-                        ).load(f)
-                    else:
-                        raise DatabaseLoadingError(
-                            "Failed to load %s." % (podcast_folder)
-                        )
+            for _ in range(num_podcasts):
+                folder_name = f.readline().strip()
+                show = self._find_show(folder_name)
+                if show:
+                    show.load(f)
+                    loaded += 1
+                else:
+                    self._confirm_removal(folder_name, user_input_function)
+                    # The removed podcast still has to be parsed to get past it in the file.
+                    # PodcastShow requires an absolute path, so make one that won't exist.
+                    podcast_show.PodcastShow(
+                        pathlib.Path(folder_name).absolute(),
+                        podcast_show.PRIORITY_SKIP,
+                    ).load(f)
         return loaded
 
     def save(self, path: pathlib.Path) -> None:
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(str(len(self.podcast_shows)) + "\n")
-            for pod in sorted(self.podcast_shows):
-                f.write(str(pod.podcast_folder.name) + "\n")
-                pod.save(f)
+        """Replace the contents of the SQLite database at |path| with the current shows.
 
-    def update_podcasts(self, allow_prompt: bool = True) -> None:
+        This is a single transaction, so a failure leaves the previous contents intact.
+        """
+        engine = models.get_engine(path)
+        try:
+            models.upgrade_db(engine)
+            with Session(engine) as session, session.begin():
+                session.query(models.EpisodeModel).delete()
+                session.query(models.ShowModel).delete()
+                for show in sorted(self.podcast_shows):
+                    show.save_to_db(session)
+                if self.podcast_shows:
+                    models.mark_shows_saved(session)
+        finally:
+            engine.dispose()
+
+    def update_podcasts(
+        self, allow_prompt: bool = True, run_preprocess: bool = True
+    ) -> None:
         # Drop all missing podcast shows.
         self.podcast_shows = [
             podcast_show
@@ -111,7 +181,9 @@ class PodcastDatabase(object):
             if pod.priority == podcast_show.PRIORITY_SKIP:
                 print("Skipping %s" % (pod))
                 continue
-            pod.scan_for_updates(allow_prompt=allow_prompt)
+            pod.scan_for_updates(
+                allow_prompt=allow_prompt, run_preprocess=run_preprocess
+            )
 
     def _get_all_podcast_shows_sorted_by_priority(
         self,

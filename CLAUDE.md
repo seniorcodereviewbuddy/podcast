@@ -68,7 +68,7 @@ prepare_for_phone.py (Main Entry Point)
 ## Main Workflow
 
 1. **Initialization**: Load settings from `user_data/user_settings.json` and podcast subscriptions from `user_data/subscribed_shows.py`
-2. **Database Load**: Load or create `user_data/podcast.db` with episode state
+2. **Database Load**: Load `user_data/podcast.sqlite` with episode state (imported from the old text `podcast.db` if no shows were ever saved)
 3. **Scanning**: Each podcast show scans its folder for new/updated episodes
 4. **Selection**: Choose episodes based on:
    - N oldest episodes (configurable)
@@ -129,7 +129,8 @@ Required files (must be created by user):
 - `specified_files.py` - Python module with `SPECIFIED_FILES` dict
 
 Generated files (created automatically):
-- `podcast.db` - Persistent database of episodes (text format)
+- `podcast.sqlite` - Persistent SQLite database of shows and episodes
+- `podcast.db` - Old text database, only read for the one-time import
 - `history.txt` - General operation logs
 - `android_history.txt` - Android transfer logs
 - `backup_history.txt` - Backup operation logs
@@ -196,7 +197,7 @@ uv run python run_tests.py --pattern "*_test.py"
 
 ### Error Handling
 - Phone connectivity validation before processing
-- Dry-run mode (`--dry-run`) for testing without changes
+- Dry-run mode (`--dry-run`) for testing without changing podcast files, the saved episodes or the phone (skips show preprocessing)
 - Verbose logging (`--verbose`) for debugging
 - User confirmation prompts for critical operations
 - Atomic file operations to prevent corruption
@@ -280,7 +281,7 @@ This project uses **strict code quality enforcement** with mypy in `--strict` mo
 
 ### Debugging Issues
 - Use `--verbose` flag for detailed logging
-- Use `--dry-run` flag to test without making changes
+- Use `--dry-run` flag to test without changing podcast files, the saved episodes or the phone
 - Check `user_data/history.txt` for operation logs
 - Review `user_data/android_history.txt` for transfer issues
 
@@ -331,7 +332,7 @@ podcast/
 
 ### Critical Requirements
 1. **Absolute Paths**: `podcast_folder` in `PodcastShow` MUST be absolute paths (enforced in constructor)
-2. **Database Format**: Text-based human-readable format (can be manually edited if needed)
+2. **Database Format**: SQLite through SQLAlchemy ([models.py](models.py)). Schema changes need an Alembic migration in `alembic/versions/`, which is applied automatically on load and save
 3. **Thread Safety**: Database operations are NOT thread-safe (single-threaded scanning/selection)
 4. **uv Environment**: Tests MUST be run via `uv run` or imports will fail
 5. **Type Annotations**: ALL code must pass `mypy --strict` (no exceptions)
@@ -398,7 +399,7 @@ podcast/
 - **helper.py**: Orchestration functions coordinating processing steps
 
 ### Separation of Concerns
-- **Database I/O**: Text-based serialization in PodcastShow/PodcastDatabase
+- **Database I/O**: SQLAlchemy models in models.py, used by PodcastShow/PodcastDatabase
 - **Audio Processing**: Subprocess-based FFmpeg calls (isolated failures)
 - **Android Transfer**: ADB commands isolated in AndroidPhone class
 - **Configuration**: Centralized in Settings class
