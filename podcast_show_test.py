@@ -259,7 +259,6 @@ class TestPodcast(unittest.TestCase):
                 self.assertTrue(found)
 
             self.assertEqual(2, len(p2.remaining_episodes()))
-            # next_index should be computed from max episode index + 1
             self.assertEqual(3, p2.next_index)
 
             # Verify episode data matches
@@ -270,6 +269,24 @@ class TestPodcast(unittest.TestCase):
                 self.assertEqual(orig.index, loaded.index)
                 self.assertEqual(orig.duration, loaded.duration)
                 self.assertEqual(orig.modification_time, loaded.modification_time)
+
+    def test_next_index_kept_when_episodes_are_gone(self) -> None:
+        """Test that numbering carries on after every episode has been removed."""
+        podcast_folder = pathlib.Path(self.root, "podcast")
+        p = podcast_show.PodcastShow(podcast_folder, podcast_show.P0)
+        p.next_index = 488
+
+        with create_test_db(self.root) as engine:
+            with Session(engine) as session:
+                p.save_to_db(session)
+                session.commit()
+
+            p2 = podcast_show.PodcastShow(podcast_folder, podcast_show.P0)
+            with Session(engine) as session:
+                self.assertTrue(p2.load_from_db(session))
+
+        self.assertEqual([], p2.episodes)
+        self.assertEqual(488, p2.next_index)
 
     def test_load_from_db_not_found(self) -> None:
         """Test loading from database when show doesn't exist."""

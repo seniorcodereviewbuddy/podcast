@@ -1,6 +1,7 @@
 """SQLAlchemy models for podcast database persistence."""
 
 import pathlib
+import typing
 
 from sqlalchemy import (
     ForeignKey,
@@ -11,6 +12,11 @@ from sqlalchemy import (
 )
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+from alembic import command
+from alembic.config import Config
+
+ALEMBIC_FOLDER = pathlib.Path(__file__).parent / "alembic"
 
 
 class Base(DeclarativeBase):
@@ -26,9 +32,15 @@ class ShowModel(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     folder_name: Mapped[str] = mapped_column(String, unique=True, nullable=False)
+    # Stored instead of being derived from the episodes, since episodes are removed
+    # once they've been listened to and the numbering must carry on regardless.
+    next_index: Mapped[typing.Optional[int]] = mapped_column(Integer, nullable=True)
 
     episodes: Mapped[list["EpisodeModel"]] = relationship(
-        "EpisodeModel", back_populates="show", cascade="all, delete-orphan"
+        "EpisodeModel",
+        back_populates="show",
+        cascade="all, delete-orphan",
+        order_by="EpisodeModel.id",
     )
 
 
@@ -70,3 +82,17 @@ def init_db(engine: Engine) -> None:
         engine: SQLAlchemy Engine instance.
     """
     Base.metadata.create_all(engine)
+
+
+def upgrade_db(engine: Engine) -> None:
+    """Create the database, or bring an existing one up to the latest schema.
+
+    Args:
+        engine: SQLAlchemy Engine instance.
+    """
+    config = Config()
+    # Alembic treats % as interpolation in option values, so it has to be escaped.
+    config.set_main_option("script_location", str(ALEMBIC_FOLDER).replace("%", "%%"))
+    with engine.begin() as connection:
+        config.attributes["connection"] = connection
+        command.upgrade(config, "head")

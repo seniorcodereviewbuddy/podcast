@@ -5,8 +5,12 @@ import shutil
 import tempfile
 import typing
 import unittest
+from unittest import mock
+
+from sqlalchemy.orm import Session
 
 import full_podcast_episode
+import models
 import podcast_database
 import podcast_episode
 import podcast_show
@@ -16,6 +20,28 @@ import test_utils
 def file_contents(file: pathlib.Path) -> str:
     with open(file, "r", encoding="utf-8") as f:
         return f.read()
+
+
+def saved_shows(
+    file: pathlib.Path,
+) -> list[tuple[str, int | None, list[tuple[str, int, int, int]]]]:
+    """Return (folder name, next_index, episodes) for every show saved in |file|."""
+    engine = models.get_engine(file)
+    try:
+        with Session(engine) as session:
+            return [
+                (
+                    show.folder_name,
+                    show.next_index,
+                    [
+                        (x.path, x.episode_index, x.duration, x.modification_time)
+                        for x in show.episodes
+                    ],
+                )
+                for show in session.query(models.ShowModel)
+            ]
+    finally:
+        engine.dispose()
 
 
 class TestPodcastDatabase(unittest.TestCase):
@@ -53,112 +79,130 @@ class TestPodcastDatabase(unittest.TestCase):
     def test_save_and_load_empty(self) -> None:
         database = podcast_database.PodcastDatabase([], False)
 
-        database_folder = tempfile.mkdtemp()
-        database_file = pathlib.Path(database_folder, "database.txt")
+        database_file = pathlib.Path(self.root, "database.sqlite")
         database.save(database_file)
-        self.assertEqual("0\n", file_contents(database_file))
+        self.assertEqual([], saved_shows(database_file))
 
-        database.load(database_file)
+        self.assertEqual(0, database.load(database_file))
+
+    def test_load_missing_database(self) -> None:
+        database_file = pathlib.Path(self.root, "database.sqlite")
+        database = podcast_database.PodcastDatabase([], False)
+
+        self.assertEqual(
+            0, database.load(database_file, pathlib.Path(self.root, "podcast.db"))
+        )
+        self.assertFalse(database_file.exists())
 
     def test_save_and_load_basic(self) -> None:
-        known_folder = pathlib.Path(self.root, "known_folder")
-        known_folder.mkdir()
-
-        podcast_shows = [
-            podcast_show.PodcastShow(known_folder, podcast_show.P1),
-        ]
-
-        database = podcast_database.PodcastDatabase(podcast_shows, False)
-        # Ensure all podcast_shows have their next_index set.
-        for p in database.podcast_shows:
-            p.next_index = 1
-
-        database.update_podcasts()
-
-        database_folder = tempfile.mkdtemp()
-        database_file = pathlib.Path(database_folder, "database.txt")
-        database.save(database_file)
-
-        self.assertEqual(
-            "1\nknown_folder\nknown_folder\n1\n0\n", file_contents(database_file)
-        )
-
-        self.assertEqual(1, database.load(database_file))
-
-        # Now try with files.
-        # TODO: Move this creation into a helper function, it happens a lot here.
         episodes = ["podcast_1.mp3", "podcast_2.mp3", "podcast_élè.mp3"]
-        now = 666
-        for index, episode in enumerate(episodes):
-            full_path = pathlib.Path(known_folder, episode)
-            shutil.copyfile(
-                pathlib.Path(test_utils.TEST_DATA_DIR, test_utils.MP3_TEST_FILE),
-                full_path,
-            )
-            os.utime(full_path, (now + 100 * index, now + 100 * index))
+        show = self._create_podcast_show(
+            pathlib.Path("known_folder"), podcast_show.P1, episodes, 666
+        )
+        database = podcast_database.PodcastDatabase([show], False)
+        database.update_podcasts(allow_prompt=False)
 
-        database = podcast_database.PodcastDatabase(podcast_shows, False)
-        database.update_podcasts()
-
+        database_file = pathlib.Path(self.root, "database.sqlite")
+        # Save twice, to ensure saving replaces what was there.
         database.save(database_file)
-        contents = file_contents(database_file)
-        want = "1\nknown_folder\nknown_folder\n4\n3\n"
-        for index, episode in enumerate(episodes):
-            full_path = pathlib.Path(known_folder, episode)
-            want += "%s\n%d\n%d\n%d\n" % (
-                full_path,
+        database.save(database_file)
+
+        want = [
+            (
+                str(show.podcast_folder.joinpath(episode)),
                 index + 1,
                 test_utils.TEST_FILE_LENGTH_IN_SECONDS,
-                now + 100 * index,
+                666 + 100 * index,
             )
-        self.assertEqual(contents, want)
-
-        self.assertEqual(1, database.load(database_file))
-
-        # Delete the folder and ensure we save nothing.
-        shutil.rmtree(known_folder)
-        database.update_podcasts()
-
-        database.save(database_file)
-        self.assertEqual("0\n", file_contents(database_file))
-
-    def test_save_and_load_podcast_removed(self) -> None:
-        known_folder = pathlib.Path(self.root, "known_folder")
-        known_folder.mkdir()
-
-        podcast_shows = [
-            podcast_show.PodcastShow(known_folder, podcast_show.P1),
+            for index, episode in enumerate(episodes)
         ]
+        self.assertEqual([("known_folder", 4, want)], saved_shows(database_file))
 
-        database = podcast_database.PodcastDatabase(podcast_shows, False)
-        # Ensure all podcast_shows have their next_index set.
-        for p in database.podcast_shows:
-            p.next_index = 1
-
-        database.update_podcasts()
-
-        database_folder = tempfile.mkdtemp()
-        database_file = pathlib.Path(database_folder, "database.txt")
-        database.save(database_file)
-
+        loaded_show = podcast_show.PodcastShow(show.podcast_folder, podcast_show.P1)
+        loaded = podcast_database.PodcastDatabase([loaded_show], False)
+        self.assertEqual(1, loaded.load(database_file))
+        self.assertEqual(4, loaded_show.next_index)
         self.assertEqual(
-            "1\nknown_folder\nknown_folder\n1\n0\n", file_contents(database_file)
+            [x.path for x in show.episodes], [x.path for x in loaded_show.episodes]
         )
 
-        self.assertEqual(1, database.load(database_file))
+        # Delete the folder and ensure we save nothing.
+        shutil.rmtree(show.podcast_folder)
+        database.update_podcasts()
+        database.save(database_file)
+        self.assertEqual([], saved_shows(database_file))
+
+    def test_save_and_load_podcast_removed(self) -> None:
+        show = podcast_show.PodcastShow(
+            pathlib.Path(self.root, "known_folder"), podcast_show.P1
+        )
+        database_file = pathlib.Path(self.root, "database.sqlite")
+        podcast_database.PodcastDatabase([show], False).save(database_file)
 
         # Now try to load the podcast database without this podcast and don't remove it.
         database = podcast_database.PodcastDatabase([], False)
         with self.assertRaises(podcast_database.DatabaseLoadingError):
-            database.load(database_file, lambda x: "don't remove")
+            database.load(database_file, user_input_function=lambda x: "don't remove")
 
-        database = podcast_database.PodcastDatabase([], False)
-        podcasts_loaded = database.load(database_file, lambda x: "REMOVE")
-        self.assertEqual(0, podcasts_loaded)
+        self.assertEqual(
+            0, database.load(database_file, user_input_function=lambda x: "REMOVE")
+        )
 
         # Ensure we now save an empty database.
         database.save(database_file)
-        self.assertEqual("0\n", file_contents(database_file))
+        self.assertEqual([], saved_shows(database_file))
+
+    def test_failed_save_keeps_previous_contents(self) -> None:
+        show = podcast_show.PodcastShow(
+            pathlib.Path(self.root, "known_folder"), podcast_show.P1
+        )
+        show.next_index = 5
+        database = podcast_database.PodcastDatabase([show], False)
+        database_file = pathlib.Path(self.root, "database.sqlite")
+        database.save(database_file)
+
+        with mock.patch.object(show, "save_to_db", side_effect=RuntimeError):
+            with self.assertRaises(RuntimeError):
+                database.save(database_file)
+
+        self.assertEqual([("known_folder", 5, [])], saved_shows(database_file))
+
+    def test_import_legacy_text_database(self) -> None:
+        episode_path = pathlib.Path(self.root, "show_1", "podcast_élè.mp3")
+        text_file = pathlib.Path(self.root, "podcast.db")
+        text = (
+            "3\n"
+            f"show_1\nshow_1\n9\n1\n{episode_path}\n7\n60\n1000\n"
+            f"removed\nremoved\n2\n1\n{episode_path}\n1\n60\n1000\n"
+            "show_2\nshow_2\n488\n0\n"
+        )
+        text_file.write_text(text, encoding="utf-8")
+
+        # A database that exists but has no shows shouldn't prevent the import.
+        database_file = pathlib.Path(self.root, "database.sqlite")
+        podcast_database.PodcastDatabase([], False).save(database_file)
+
+        def shows() -> list[podcast_show.PodcastShow]:
+            return [
+                podcast_show.PodcastShow(pathlib.Path(self.root, name), podcast_show.P1)
+                for name in ("show_1", "show_2")
+            ]
+
+        database = podcast_database.PodcastDatabase(shows(), False)
+        self.assertEqual(2, database.load(database_file, text_file, lambda x: "REMOVE"))
+        database.save(database_file)
+
+        want = [
+            ("show_1", 9, [(str(episode_path), 7, 60, 1000)]),
+            ("show_2", 488, []),
+        ]
+        self.assertEqual(want, saved_shows(database_file))
+        self.assertEqual(text, text_file.read_text(encoding="utf-8"))
+
+        # Once there are saved shows, the text database is no longer used.
+        text_file.write_text("not a database", encoding="utf-8")
+        database = podcast_database.PodcastDatabase(shows(), False)
+        self.assertEqual(2, database.load(database_file, text_file))
 
     def test_get_podcast_episodes_by_priority(self) -> None:
         known_folder = pathlib.Path(self.root, "known_folder")

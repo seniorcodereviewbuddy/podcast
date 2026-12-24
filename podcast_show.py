@@ -103,9 +103,6 @@ class PodcastShow(object):
     def save_to_db(self, session: Session) -> None:
         """Save this show and all its episodes to the database.
 
-        Intended for one-time migration from the text-based database.
-        Raises ValueError if the show already exists.
-
         Args:
             session: SQLAlchemy session to use for database operations.
 
@@ -123,7 +120,9 @@ class PodcastShow(object):
                 f"Show '{self.podcast_folder.name}' already exists in database"
             )
 
-        show_model = models.ShowModel(folder_name=self.podcast_folder.name)
+        show_model = models.ShowModel(
+            folder_name=self.podcast_folder.name, next_index=self.next_index
+        )
         session.add(show_model)
         session.flush()  # Get the ID assigned
 
@@ -152,11 +151,7 @@ class PodcastShow(object):
             podcast_episode.PodcastEpisode.from_model(ep) for ep in show_model.episodes
         ]
 
-        # Compute next_index from loaded episodes
-        if self.episodes:
-            self.next_index = max(ep.index for ep in self.episodes) + 1
-        else:
-            self.next_index = None
+        self.next_index = show_model.next_index
 
         return True
 

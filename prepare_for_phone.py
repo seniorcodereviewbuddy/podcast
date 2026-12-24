@@ -272,7 +272,7 @@ def main(
         user_settings.podcasts,
         parsed_args.verbose,
     )
-    database.load(user_settings.podcast_database)
+    database.load(user_settings.podcast_database, user_settings.legacy_podcast_database)
 
     database.update_podcasts()
     if parsed_args.dry_run:
