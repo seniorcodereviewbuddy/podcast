@@ -4,3 +4,4 @@ podcast.sublime-workspace
 user_data/
 .claude/settings.local.json
 .vscode/
+.venv/
