@@ -6,7 +6,7 @@ import command_args
 
 class TestCommandsArgs(unittest.TestCase):
     def test_no_args(self) -> None:
-        parsed_args = command_args.parse_args()
+        parsed_args = command_args.parse_args([])
         self.assertEqual(parsed_args, command_args.Args())
 
     def test_set_verbose(self) -> None:

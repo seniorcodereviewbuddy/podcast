@@ -10,6 +10,8 @@ import subprocess
 import sys
 import typing
 
+import static_ffmpeg
+
 import android_phone
 import archive
 import audio_metadata
@@ -20,6 +22,8 @@ import podcast_database
 import podcast_show
 import settings
 import user_input
+
+static_ffmpeg.add_paths()
 
 ROOT_DIR = os.path.dirname(__file__)
 

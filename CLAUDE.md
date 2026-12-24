@@ -5,25 +5,25 @@ This guide helps Claude Code understand and work effectively with the Podcast Ma
 ## Quick Reference
 
 - **Main entry point**: [prepare_for_phone.py](prepare_for_phone.py)
-- **Run tests**: `conda activate podcast && python run_tests.py`
+- **Run tests**: `uv run python run_tests.py`
 - **Type checking**: mypy --strict (REQUIRED)
-- **Key dependencies**: FFmpeg 4.2.2, mutagen, pyglet, ADB
+- **Key dependencies**: FFmpeg (via static-ffmpeg), mutagen, pyglet, ADB
 
 ## Quick Start for Development
 
 ```bash
-# 1. Activate environment (REQUIRED for all operations)
-conda activate podcast
+# 1. Install dependencies (creates .venv automatically)
+uv sync
 
 # 2. Run tests (do this FIRST to verify environment)
-python run_tests.py
+uv run python run_tests.py
 
 # 3. Check type compliance using pre-commit (mypy runs through pre-commit)
-pre-commit run mypy --all-files
+uv run pre-commit run mypy --all-files
 
 # 4. After making changes, run all quality checks
-pre-commit run --all-files    # Runs black, flake8, isort, mypy, ruff
-python run_tests.py           # Run tests
+uv run pre-commit run --all-files    # Runs black, flake8, isort, mypy, ruff
+uv run python run_tests.py           # Run tests
 
 # 5. Pre-commit hooks will run automatically on commit
 ```
@@ -112,7 +112,8 @@ prepare_for_phone.py (Main Entry Point)
 - **user_data/specified_files.py** - Python module with `SPECIFIED_FILES` dict for manually specified episodes
 
 ### Development Configuration
-- **[podcast.yml](podcast.yml)** - Conda environment
+- **[pyproject.toml](pyproject.toml)** - Project metadata and Python dependencies (locked in `uv.lock`)
+- **[.mise.toml](.mise.toml)** - Python and uv versions
 - **[.pre-commit-config.yaml](.pre-commit-config.yaml)** - Pre-commit hooks
 - **[ruff.toml](ruff.toml)** - Ruff linter configuration
 - **[.flake8](.flake8)** - Flake8 linter rules
@@ -146,20 +147,17 @@ Generated files (created automatically):
 
 ### Running Tests
 
-**Important**: Tests must be run in the `podcast` conda environment. If you get module import errors (like `ModuleNotFoundError: No module named 'mutagen'`), you need to activate the conda environment first.
+**Important**: Tests must be run via `uv run` so the correct virtual environment is used. If you get module import errors (like `ModuleNotFoundError: No module named 'mutagen'`), run `uv sync` first.
 
 ```bash
-# Activate the conda environment
-conda activate podcast
-
 # Run all tests
-python run_tests.py
+uv run python run_tests.py
 
 # Run with failfast
-python run_tests.py --failfast
+uv run python run_tests.py --failfast
 
 # Run specific pattern
-python run_tests.py --pattern "*_test.py"
+uv run python run_tests.py --pattern "*_test.py"
 ```
 
 ### Test Expectations
@@ -289,7 +287,7 @@ This project uses **strict code quality enforcement** with mypy in `--strict` mo
 ## Dependencies
 
 ### External Tools (Required)
-- **FFmpeg** - Audio conversion and processing
+- **FFmpeg** - Audio conversion and processing (downloaded by `static-ffmpeg` on first run)
 - **ADB** - Android Debug Bridge for device communication
 
 ### Python Libraries
@@ -297,14 +295,12 @@ This project uses **strict code quality enforcement** with mypy in `--strict` mo
 - **mutagen** - Audio metadata manipulation (ID3/MP4 tags)
 - **pyglet** - Media file duration detection
 - **pre-commit** - Pre-commit hook framework
+- **static-ffmpeg** - Downloads FFmpeg and adds it to PATH
 
 ### Environment Setup
 ```bash
-# Create conda environment from podcast.yml
-conda env create -f podcast.yml
-
-# Activate environment
-conda activate podcast
+# Install dependencies (creates .venv automatically)
+uv sync
 ```
 
 ## File Organization
@@ -321,7 +317,7 @@ podcast/
 ├── Test files (*_test.py)
 ├── Test data (testdata/)
 ├── Configuration files (.pre-commit-config.yaml, mypy.ini, etc.)
-├── Environment (podcast.yml)
+├── Environment (pyproject.toml, uv.lock, .mise.toml)
 ├── Documentation (README.md, CLAUDE.md)
 └── User data (user_data/)
     ├── user_settings.json
@@ -337,7 +333,7 @@ podcast/
 1. **Absolute Paths**: `podcast_folder` in `PodcastShow` MUST be absolute paths (enforced in constructor)
 2. **Database Format**: Text-based human-readable format (can be manually edited if needed)
 3. **Thread Safety**: Database operations are NOT thread-safe (single-threaded scanning/selection)
-4. **Conda Environment**: Tests MUST be run in `podcast` conda environment or imports will fail
+4. **uv Environment**: Tests MUST be run via `uv run` or imports will fail
 5. **Type Annotations**: ALL code must pass `mypy --strict` (no exceptions)
 
 ### Platform & Encoding
@@ -357,7 +353,7 @@ podcast/
 ### Common Issues
 - **ADB not found**: Ensure ADB is in PATH or provide full path to adb executable
 - **Phone not connected**: Check `ANDROID_PHONE_ID` matches output of `adb devices`
-- **FFmpeg errors**: Verify FFmpeg is installed and in PATH
+- **FFmpeg errors**: `static-ffmpeg` downloads FFmpeg on first run, so check network access if it is missing
 - **Permission errors**: Ensure write permissions on all configured folders
 - **Unicode errors**: Ensure terminal encoding is UTF-8 (handled automatically in [pre-commit.py](pre-commit.py))
 
@@ -371,7 +367,7 @@ podcast/
 
 ### DON'T
 - ❌ Use relative paths for `podcast_folder` in `PodcastShow` (must be absolute)
-- ❌ Run tests outside the `podcast` conda environment
+- ❌ Run tests without `uv run` (imports will fail)
 - ❌ Skip type annotations (mypy --strict will fail)
 - ❌ Assume database operations are thread-safe (they're NOT)
 - ❌ Use string paths instead of `pathlib.Path`
@@ -419,8 +415,8 @@ podcast/
 
 When working on this codebase:
 
-1. **ALWAYS activate conda environment first**: `conda activate podcast`
-2. **ALWAYS run tests to verify changes**: `python run_tests.py`
+1. **ALWAYS use uv run**: `uv run python run_tests.py`
+2. **ALWAYS run tests to verify changes**: `uv run python run_tests.py`
 3. **ALWAYS ensure mypy --strict passes**: No type annotation shortcuts
 4. **ALWAYS use `pathlib.Path`**: Never use string paths
 5. **ALWAYS use `encoding="utf-8"`**: For all file I/O operations
