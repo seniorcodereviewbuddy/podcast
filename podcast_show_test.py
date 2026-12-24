@@ -76,7 +76,7 @@ class TestPodcast(unittest.TestCase):
             paths_to_ignore = [x.path for x in episodes]
             next_episode = p.first_episode(files_to_ignore=paths_to_ignore)
             self.assertIsNotNone(next_episode)
-            episodes.append(next_episode)  # type:ignore
+            episodes.append(next_episode)  # type: ignore
             self.assertEqual(episode, os.path.basename(episodes[-1].path))
             self.assertEqual(index + 1, episodes[-1].index)
 
