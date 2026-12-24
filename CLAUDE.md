@@ -86,7 +86,7 @@ prepare_for_phone.py (Main Entry Point)
 
 ### Primary Entry Point
 - **[prepare_for_phone.py](prepare_for_phone.py)** - Main script
-  - Command: `python prepare_for_phone.py [--dry_run] [--verbose]`
+  - Command: `python prepare_for_phone.py [--dry-run] [--verbose]`
   - Function: `main(args, user_settings)` orchestrates entire workflow
 
 ### Test Runner
@@ -197,7 +197,7 @@ uv run python run_tests.py --pattern "*_test.py"
 
 ### Error Handling
 - Phone connectivity validation before processing
-- Dry-run mode (`--dry_run`) for testing without changing podcast files, the saved episodes or the phone (skips show preprocessing)
+- Dry-run mode (`--dry-run`) for testing without changing podcast files, the saved episodes or the phone (skips show preprocessing)
 - Verbose logging (`--verbose`) for debugging
 - User confirmation prompts for critical operations
 - Atomic file operations to prevent corruption
@@ -281,7 +281,7 @@ This project uses **strict code quality enforcement** with mypy in `--strict` mo
 
 ### Debugging Issues
 - Use `--verbose` flag for detailed logging
-- Use `--dry_run` flag to test without changing podcast files, the saved episodes or the phone
+- Use `--dry-run` flag to test without changing podcast files, the saved episodes or the phone
 - Check `user_data/history.txt` for operation logs
 - Review `user_data/android_history.txt` for transfer issues
 

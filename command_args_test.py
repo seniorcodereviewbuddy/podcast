@@ -14,7 +14,7 @@ class TestCommandsArgs(unittest.TestCase):
         self.assertTrue(parsed_args.verbose)
 
     def test_set_dry_run(self) -> None:
-        parsed_args = command_args.parse_args(["--dry_run"])
+        parsed_args = command_args.parse_args(["--dry-run"])
         self.assertTrue(parsed_args.dry_run)
 
     def test_try_set_invalid_parameter(self) -> None:

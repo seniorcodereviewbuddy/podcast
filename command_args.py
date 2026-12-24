@@ -17,6 +17,7 @@ def parse_args(args: typing.Optional[typing.List[str]] = None) -> Args:
     for field in dataclasses.fields(Args):
         assert field.type is bool, "Only bool args are currently supported"
         default = field.default if field.default is not None else argparse.SUPPRESS
-        parser.add_argument(f"--{field.name}", action="store_true", default=default)
+        flag = "--" + field.name.replace("_", "-")
+        parser.add_argument(flag, action="store_true", default=default)
 
     return parser.parse_args(args, namespace=Args())

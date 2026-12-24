@@ -166,7 +166,7 @@ class TestE2E(unittest.TestCase):
             "Y",
         ]
 
-        args: list[str] = ["--dry_run"]
+        args: list[str] = ["--dry-run"]
 
         podcast_show_folder = self.podcast_folder.joinpath("show_1")
         podcast_shows = [
