@@ -57,9 +57,9 @@ class PodcastDatabase(object):
     ) -> int:
         """Load all the shows from the SQLite database at |path|.
 
-        If that database has no shows yet and |legacy_text_path| exists, the shows are
-        imported from that text database instead. The text database is never modified,
-        and nothing is written to |path| until save is called.
+        If no shows were ever saved to that database and |legacy_text_path| exists, the
+        shows are imported from that text database instead. The text database is never
+        modified, and the imported shows aren't written to |path| until save is called.
         """
         if path.is_file():
             engine = models.get_engine(path)
@@ -72,7 +72,8 @@ class PodcastDatabase(object):
                             models.ShowModel.folder_name
                         )
                     ]
-                    if saved_shows:
+                    # Having no shows left isn't a reason to go back to the old data.
+                    if saved_shows or models.have_shows_been_saved(session):
                         self._log(
                             "Loading %d podcasts from %s" % (len(saved_shows), path)
                         )
@@ -161,10 +162,14 @@ class PodcastDatabase(object):
                 session.query(models.ShowModel).delete()
                 for show in sorted(self.podcast_shows):
                     show.save_to_db(session)
+                if self.podcast_shows:
+                    models.mark_shows_saved(session)
         finally:
             engine.dispose()
 
-    def update_podcasts(self, allow_prompt: bool = True) -> None:
+    def update_podcasts(
+        self, allow_prompt: bool = True, run_preprocess: bool = True
+    ) -> None:
         # Drop all missing podcast shows.
         self.podcast_shows = [
             podcast_show
@@ -176,7 +181,9 @@ class PodcastDatabase(object):
             if pod.priority == podcast_show.PRIORITY_SKIP:
                 print("Skipping %s" % (pod))
                 continue
-            pod.scan_for_updates(allow_prompt=allow_prompt)
+            pod.scan_for_updates(
+                allow_prompt=allow_prompt, run_preprocess=run_preprocess
+            )
 
     def _get_all_podcast_shows_sorted_by_priority(
         self,

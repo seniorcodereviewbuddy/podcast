@@ -204,6 +204,43 @@ class TestPodcastDatabase(unittest.TestCase):
         database = podcast_database.PodcastDatabase(shows(), False)
         self.assertEqual(2, database.load(database_file, text_file))
 
+    def test_legacy_text_database_is_not_imported_again(self) -> None:
+        text_file = pathlib.Path(self.root, "podcast.db")
+        text_file.write_text("1\nshow\nshow\n3\n0\n", encoding="utf-8")
+        database_file = pathlib.Path(self.root, "database.sqlite")
+
+        show = podcast_show.PodcastShow(
+            pathlib.Path(self.root, "show"), podcast_show.P1
+        )
+        database = podcast_database.PodcastDatabase([show], False)
+        self.assertEqual(1, database.load(database_file, text_file))
+        database.save(database_file)
+
+        # The show's folder doesn't exist, so this drops it and saves no shows.
+        database.update_podcasts()
+        database.save(database_file)
+        self.assertEqual([], saved_shows(database_file))
+
+        show = podcast_show.PodcastShow(
+            pathlib.Path(self.root, "show"), podcast_show.P1
+        )
+        database = podcast_database.PodcastDatabase([show], False)
+        self.assertEqual(0, database.load(database_file, text_file))
+        self.assertIsNone(show.next_index)
+
+    def test_update_podcasts_without_preprocess(self) -> None:
+        folder = pathlib.Path(self.root, "show")
+        folder.mkdir()
+        preprocess = mock.Mock()
+        show = podcast_show.PodcastShow(folder, podcast_show.P1, preprocess=preprocess)
+        database = podcast_database.PodcastDatabase([show], False)
+
+        database.update_podcasts(run_preprocess=False)
+        preprocess.assert_not_called()
+
+        database.update_podcasts()
+        preprocess.assert_called_once()
+
     def test_get_podcast_episodes_by_priority(self) -> None:
         known_folder = pathlib.Path(self.root, "known_folder")
         known_folder.mkdir()

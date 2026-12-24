@@ -155,9 +155,19 @@ class PodcastShow(object):
 
         return True
 
-    def scan_for_updates(self, allow_prompt: bool = True) -> typing.List[pathlib.Path]:
+    def scan_for_updates(
+        self, allow_prompt: bool = True, run_preprocess: bool = True
+    ) -> typing.List[pathlib.Path]:
+        """Update the episodes to match the files in the podcast folder.
+
+        Preprocessing can modify, rename or delete files, so set |run_preprocess| to
+        False to leave the folder untouched.
+        """
         print("Scanning for Updates for %s" % (self.podcast_folder))
-        if self.preprocess:
+        skipped_preprocess = self.preprocess is not None and not run_preprocess
+        if skipped_preprocess:
+            print("Skipping preprocess for %s" % (self.podcast_folder))
+        elif self.preprocess:
             print("Executing preprocess for %s" % (self.podcast_folder))
             self.preprocess(
                 self.podcast_folder,
@@ -176,7 +186,14 @@ class PodcastShow(object):
         new_episodes = []
         for f in files_present.difference(known_files):
             full_path = self.podcast_folder.joinpath(f).absolute()
-            if not podcast_episode.is_podcast_file(full_path):
+            try:
+                if not podcast_episode.is_podcast_file(full_path):
+                    continue
+            except podcast_episode.UnknownFileTypeError:
+                if not skipped_preprocess:
+                    raise
+                # The preprocess that was skipped may be what handles this file.
+                print("Ignoring %s, as it wasn't preprocessed" % (full_path))
                 continue
 
             if "(2)" in str(f):

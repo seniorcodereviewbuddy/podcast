@@ -9,14 +9,24 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
     create_engine,
+    text,
 )
 from sqlalchemy.engine import Engine
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+from sqlalchemy.orm import (
+    DeclarativeBase,
+    Mapped,
+    Session,
+    mapped_column,
+    relationship,
+)
 
 from alembic import command
 from alembic.config import Config
 
 ALEMBIC_FOLDER = pathlib.Path(__file__).parent / "alembic"
+
+# Stored in SQLite's user_version, which is 0 for a new database.
+SHOWS_SAVED_VERSION = 1
 
 
 class Base(DeclarativeBase):
@@ -96,3 +106,13 @@ def upgrade_db(engine: Engine) -> None:
     with engine.begin() as connection:
         config.attributes["connection"] = connection
         command.upgrade(config, "head")
+
+
+def mark_shows_saved(session: Session) -> None:
+    """Record, as part of the current transaction, that shows have been saved."""
+    session.execute(text(f"PRAGMA user_version = {SHOWS_SAVED_VERSION}"))
+
+
+def have_shows_been_saved(session: Session) -> bool:
+    """Return whether shows were ever saved, even if there are none now."""
+    return bool(session.execute(text("PRAGMA user_version")).scalar_one())

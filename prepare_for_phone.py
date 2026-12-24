@@ -274,7 +274,8 @@ def main(
     )
     database.load(user_settings.podcast_database, user_settings.legacy_podcast_database)
 
-    database.update_podcasts()
+    # Preprocessing changes the podcast files, so don't do it for a dry run.
+    database.update_podcasts(run_preprocess=not parsed_args.dry_run)
     if parsed_args.dry_run:
         print("Skipping database update for dry run")
     else:

@@ -152,6 +152,33 @@ class TestPodcast(unittest.TestCase):
         p.load(io.StringIO(saved.getvalue()))
         self.assertEqual(0, len(p.remaining_episodes()))
 
+    def test_skipped_preprocess_ignores_unknown_files(self) -> None:
+        podcast_folder = pathlib.Path(self.root, "podcast")
+        podcast_folder.mkdir()
+        episode = podcast_folder.joinpath("episode.mp3")
+        shutil.copyfile(
+            pathlib.Path(test_utils.TEST_DATA_DIR, test_utils.MP3_TEST_FILE), episode
+        )
+        podcast_folder.joinpath("unconverted.webm").touch()
+
+        def preprocess(
+            folder: pathlib.Path,
+            _prompt: podcast_preprocessing_base.DeletePrompt_TypeAlias,
+        ) -> None:
+            self.fail("preprocess shouldn't be run")
+
+        show = podcast_show.PodcastShow(
+            podcast_folder, podcast_show.P0, preprocess=preprocess
+        )
+        self.assertEqual(
+            [episode], show.scan_for_updates(allow_prompt=False, run_preprocess=False)
+        )
+
+        # Without a preprocess that could handle the file, it is still an error.
+        show = podcast_show.PodcastShow(podcast_folder, podcast_show.P0)
+        with self.assertRaises(podcast_episode.UnknownFileTypeError):
+            show.scan_for_updates(allow_prompt=False, run_preprocess=False)
+
     def test_preprocess(self) -> None:
         podcast_folder = pathlib.Path(self.root, "my_podcast")
         os.mkdir(podcast_folder)

@@ -12,6 +12,10 @@ class PodcastEpisodeLoadingError(Exception):
     pass
 
 
+class UnknownFileTypeError(Exception):
+    pass
+
+
 # TODO: This is only called in PodcastShow, so maybe it should live there. It doesn't seem to really be episode specific.
 def is_podcast_file(file: pathlib.Path) -> bool:
     ext = file.suffix.lower()
@@ -21,7 +25,7 @@ def is_podcast_file(file: pathlib.Path) -> bool:
 
     # Raise exceptions for unknown file types.
     if ext not in (".mp3", ".m4a"):
-        raise Exception(
+        raise UnknownFileTypeError(
             "Unknown file type, %s, for file path %s.\nPlease update script to handle"
             % (ext, file)
         )
