@@ -34,7 +34,7 @@ repos:
     hooks:
     -   id: mypy
         args: ["--strict"]
-        additional_dependencies: [alembic==1.14.0, mutagen==1.47.0, sqlalchemy==2.0.36]
+        additional_dependencies: [alembic==1.20.1, mutagen==1.48.1, sqlalchemy==2.0.36]
         exclude: ^alembic/
 - repo: https://github.com/astral-sh/ruff-pre-commit
   rev: v0.17.8

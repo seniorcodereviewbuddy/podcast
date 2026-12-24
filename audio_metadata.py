@@ -1,7 +1,7 @@
 import pathlib
 import typing
 
-from mutagen.id3 import ID3, TALB, TIT2, ID3NoHeaderError  # type: ignore
+from mutagen.id3 import ID3, TALB, TIT2, ID3NoHeaderError
 from mutagen.mp4 import MP4
 
 MP3_ID3_ALBUM_TAG = "TALB"
