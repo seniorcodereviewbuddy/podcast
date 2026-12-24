@@ -4,7 +4,11 @@ import sys
 import typing
 import unittest
 
+import static_ffmpeg
+
 import encoding_helper
+
+static_ffmpeg.add_paths()
 
 DEFAULT_TEST_PATTERN = "*_test.py"
 ROOT_FOLDER = os.path.dirname(__file__)
