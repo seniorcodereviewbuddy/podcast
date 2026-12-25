@@ -35,10 +35,32 @@ uv run pre-commit install
 
 ### Run
 
+On Windows, use the `sync-phone.bat` launcher from cmd in the repo folder (in PowerShell, type `.\sync-phone`):
+
+```bat
+:: Preview: doesn't change podcast files, the saved episodes or the phone
+sync-phone --dry-run --verbose
+
+:: Real sync
+sync-phone
+```
+
+**Running it with no arguments does a real sync**, so start with `--dry-run` if you only want a preview.
+
+The launcher passes all its arguments to `prepare_for_phone.py`, works from any directory, and uses the Python in
+`.venv`, so run `uv sync --locked` first. Without the launcher, the same commands are:
+
+```bash
+# Preview
+uv run python prepare_for_phone.py --dry-run --verbose
+
+# Real sync
+uv run python prepare_for_phone.py
+```
+
+### Test
+
 ```bash
 # Run all tests
 uv run python run_tests.py
-
-# Run main script
-uv run python prepare_for_phone.py
 ```

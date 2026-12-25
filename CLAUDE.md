@@ -4,7 +4,7 @@ This guide helps Claude Code understand and work effectively with the Podcast Ma
 
 ## Quick Reference
 
-- **Main entry point**: [prepare_for_phone.py](prepare_for_phone.py)
+- **Main entry point**: [prepare_for_phone.py](prepare_for_phone.py) (Windows launcher: [sync-phone.bat](sync-phone.bat))
 - **Run tests**: `uv run python run_tests.py`
 - **Type checking**: mypy --strict (REQUIRED)
 - **Key dependencies**: FFmpeg (via static-ffmpeg), mutagen, pyglet, ADB
@@ -88,6 +88,13 @@ prepare_for_phone.py (Main Entry Point)
 - **[prepare_for_phone.py](prepare_for_phone.py)** - Main script
   - Command: `python prepare_for_phone.py [--dry-run] [--verbose]`
   - Function: `main(args, user_settings)` orchestrates entire workflow
+
+### Windows Launcher
+- **[sync-phone.bat](sync-phone.bat)** - Runs `prepare_for_phone.py` with the `.venv` Python, from any directory
+  - Preview: `sync-phone --dry-run --verbose`
+  - Real sync: `sync-phone` (**no arguments means a real sync**)
+  - Passes all arguments through and returns Python's exit code
+  - Must keep CRLF line endings (enforced by [.gitattributes](.gitattributes))
 
 ### Test Runner
 - **[run_tests.py](run_tests.py)** - Test discovery and execution
@@ -310,6 +317,7 @@ uv sync
 podcast/
 ├── Core modules (*.py)
 │   ├── prepare_for_phone.py (main entry point)
+│   ├── sync-phone.bat (Windows launcher)
 │   ├── podcast_database.py (database management)
 │   ├── podcast_show.py (show representation)
 │   ├── podcast_episode.py (episode metadata)
